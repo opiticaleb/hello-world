@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outfit Finder</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --surface: #ffffff; --text: #1d1c1a; --muted: #6b6862;
+    --border: #e3e0da; --accent: #2f6f5e; --accent-soft: #e4f0ec; --danger: #a33a2c;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --surface: #201f1d; --text: #ecebe8; --muted: #a09d96;
+      --border: #34322e; --accent: #6fbfa7; --accent-soft: #1f3530; --danger: #e47b6b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .drop { border: 2px dashed var(--border); border-radius: var(--radius); padding: 28px; text-align: center;
+    cursor: pointer; color: var(--muted); transition: border-color .15s, background .15s; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .thumb { position: relative; width: 92px; height: 120px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb button { position: absolute; top: 4px; right: 4px; border: 0; border-radius: 50%; width: 22px; height: 22px;
+    background: rgba(0,0,0,.6); color: #fff; cursor: pointer; line-height: 22px; padding: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 18px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text); font: inherit; }
+  textarea { resize: vertical; min-height: 40px; }
+  .actions { margin-top: 18px; display: flex; gap: 12px; align-items: center; }
+  button.primary { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 11px 20px;
+    font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  .error { color: var(--danger); }
+  #progress { margin-top: 20px; display: none; }
+  #log { font-size: 13px; color: var(--muted); max-height: 180px; overflow-y: auto; margin: 8px 0 0; padding-left: 18px; }
+  #log li { overflow-wrap: anywhere; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #results { margin-top: 28px; display: none; }
+  .summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 20px; }
+  .total { font-size: 15px; }
+  .total strong { font-size: 22px; }
+  .item { margin-bottom: 28px; }
+  .item-desc { color: var(--muted); margin: 0 0 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+    display: flex; flex-direction: column; }
+  .card.best { border: 2px solid var(--accent); }
+  .card .img { aspect-ratio: 4/5; background: var(--bg); display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 13px; }
+  .card .img img { width: 100%; height: 100%; object-fit: cover; }
+  .card .body { padding: 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .tag { align-self: flex-start; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600;
+    padding: 2px 8px; border-radius: 999px; }
+  .price { font-size: 20px; font-weight: 700; }
+  .name { font-weight: 600; }
+  .meta { font-size: 13px; color: var(--muted); }
+  .score { font-size: 13px; }
+  .card a { margin-top: auto; padding-top: 8px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .why { font-size: 13px; background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
+  .notes { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Outfit finder</h1>
+  <p class="sub">Upload photos of an outfit. The agent finds each piece online and picks the cheapest options that pass a quality check.</p>
+
+  <form id="form" class="panel">
+    <div id="drop" class="drop">
+      <strong>Drop outfit photos here</strong> or click to choose (up to 6)
+      <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+    </div>
+    <div id="thumbs" class="thumbs"></div>
+
+    <div class="grid">
+      <div><label for="country">Country code</label><input id="country" name="country" placeholder="US" maxlength="2"></div>
+      <div><label for="currency">Currency</label><input id="currency" name="currency" placeholder="USD"></div>
+      <div><label for="budget">Budget</label><input id="budget" name="budget" placeholder="Under $200 total"></div>
+      <div><label for="sizes">Sizes</label><input id="sizes" name="sizes" placeholder="M top, 32 waist, 10 shoe"></div>
+    </div>
+    <div style="margin-top:12px"><label for="notes">Notes</label>
+      <textarea id="notes" name="notes" placeholder="Skip the shoes, prefer cotton, no fast fashion"></textarea></div>
+
+    <div class="actions">
+      <button id="go" class="primary" type="submit" disabled>Find options</button>
+      <span id="formError" class="error"></span>
+    </div>
+  </form>
+
+  <section id="progress" class="panel">
+    <div id="status"><span class="spinner"></span>Working. This usually takes a few minutes.</div>
+    <ul id="log"></ul>
+  </section>
+
+  <section id="results"></section>
+</main>
+
+<script>
+const files = [];
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file"), thumbs = $("thumbs"), go = $("go");
+
+function addFiles(list) {
+  for (const f of list) {
+    if (!f.type.startsWith("image/") || files.length >= 6) continue;
+    files.push(f);
+  }
+  renderThumbs();
+}
+function renderThumbs() {
+  thumbs.innerHTML = "";
+  files.forEach((f, i) => {
+    const d = document.createElement("div");
+    d.className = "thumb";
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(f);
+    img.alt = f.name;
+    const x = document.createElement("button");
+    x.type = "button"; x.textContent = "×"; x.title = "Remove";
+    x.onclick = () => { files.splice(i, 1); renderThumbs(); };
+    d.append(img, x);
+    thumbs.append(d);
+  });
+  go.disabled = files.length === 0;
+}
+
+drop.onclick = () => fileInput.click();
+fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ""; };
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); addFiles(e.dataTransfer.files); };
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  $("formError").textContent = "";
+  const fd = new FormData();
+  files.forEach((f) => fd.append("photos", f));
+  for (const k of ["country", "currency", "budget", "sizes", "notes"]) fd.append(k, $(k).value);
+
+  go.disabled = true;
+  $("results").style.display = "none";
+  $("progress").style.display = "block";
+  $("status").innerHTML = '<span class="spinner"></span>Working. This usually takes a few minutes.';
+  $("log").innerHTML = "";
+
+  try {
+    const r = await fetch("/api/search", { method: "POST", body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || "Request failed");
+    poll(data.job_id, 0);
+  } catch (err) {
+    $("progress").style.display = "none";
+    $("formError").textContent = err.message;
+    go.disabled = false;
+  }
+};
+
+async function poll(jobId, seen) {
+  let job;
+  try {
+    job = await (await fetch(`/api/jobs/${jobId}`)).json();
+  } catch {
+    setTimeout(() => poll(jobId, seen), 3000);
+    return;
+  }
+  const log = $("log");
+  job.log.slice(seen).forEach((line) => {
+    const li = document.createElement("li");
+    li.textContent = line;
+    log.append(li);
+  });
+  log.scrollTop = log.scrollHeight;
+
+  if (job.status === "running") { setTimeout(() => poll(jobId, job.log.length), 2000); return; }
+  go.disabled = false;
+  if (job.status === "error") {
+    $("status").innerHTML = "";
+    $("status").append(Object.assign(document.createElement("span"), { className: "error", textContent: job.error }));
+    return;
+  }
+  $("status").textContent = "Finished.";
+  renderResults(job.results);
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function money(v, cur) {
+  try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur || "USD" }).format(v); }
+  catch { return `${cur || ""} ${Number(v).toFixed(2)}`; }
+}
+function safeUrl(u) {
+  try { const p = new URL(u); return p.protocol === "https:" || p.protocol === "http:" ? p.href : null; }
+  catch { return null; }
+}
+
+function renderResults(res) {
+  const out = $("results");
+  out.innerHTML = "";
+  out.style.display = "block";
+
+  let total = 0, cur = "";
+  res.items.forEach((it) => {
+    const best = it.options[it.best_pick_index];
+    if (best) { total += best.price; cur = cur || best.currency; }
+  });
+
+  const sum = el("div", "summary");
+  sum.append(el("p", "", res.outfit_summary));
+  const tot = el("div", "total");
+  tot.append("Outfit total with best picks: ", el("strong", "", money(total, cur)));
+  sum.append(tot);
+  out.append(sum);
+
+  res.items.forEach((it) => {
+    const sec = el("div", "item");
+    sec.append(el("h2", "", it.item_name), el("p", "item-desc", it.description));
+    if (!it.options.length) {
+      sec.append(el("p", "notes", "No options passed the quality check."));
+      out.append(sec);
+      return;
+    }
+    const cards = el("div", "cards");
+    it.options.forEach((o, i) => {
+      const isBest = i === it.best_pick_index;
+      const c = el("div", "card" + (isBest ? " best" : ""));
+      const imgBox = el("div", "img");
+      const imgUrl = safeUrl(o.image_url);
+      if (imgUrl) {
+        const img = document.createElement("img");
+        img.src = imgUrl; img.alt = o.product_name; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+        img.onerror = () => { imgBox.textContent = o.retailer; };
+        imgBox.append(img);
+      } else {
+        imgBox.textContent = o.retailer;
+      }
+      const b = el("div", "body");
+      if (isBest) b.append(el("span", "tag", "Best pick"));
+      b.append(el("div", "price", money(o.price, o.currency)));
+      b.append(el("div", "name", o.product_name));
+      b.append(el("div", "meta", o.retailer));
+      b.append(el("div", "score", `Quality ${o.quality_score}/10 · ${o.rating}`));
+      b.append(el("div", "meta", `Material: ${o.material}`));
+      b.append(el("div", "meta", o.quality_notes));
+      b.append(el("div", "meta", o.match_notes));
+      const href = safeUrl(o.url);
+      if (href) {
+        const a = el("a", "", "View product →");
+        a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+        b.append(a);
+      }
+      c.append(imgBox, b);
+      cards.append(c);
+    });
+    sec.append(cards);
+    if (it.best_pick_reason) sec.append(el("p", "why", "Why the best pick: " + it.best_pick_reason));
+    out.append(sec);
+  });
+
+  if (res.notes) {
+    const n = el("div", "panel notes");
+    n.append(el("strong", "", "Notes: "), res.notes);
+    out.append(n);
+  }
+}
+</script>
+</body>
+</html>
